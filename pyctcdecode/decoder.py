@@ -736,6 +736,7 @@ class BeamSearchDecoderCTC:
         prune_history: bool = DEFAULT_PRUNE_BEAMS,
         hotwords: Optional[Iterable[str]] = None,
         hotword_weight: float = DEFAULT_HOTWORD_WEIGHT,
+        hotword_scorer = None,
         lm_start_state: Optional[AbstractLMState] = None,
     ) -> List[OutputBeam]:
         """Convert input token logit matrix to decoded beams including meta information.

@@ -756,7 +756,8 @@ class BeamSearchDecoderCTC:
         """
         self._check_logits_dimension(logits)
         # prepare hotword input
-        hotword_scorer = HotwordScorer.build_scorer(hotwords, weight=hotword_weight)
+        if hotword_scorer is None:
+            hotword_scorer = HotwordScorer.build_scorer(hotwords, weight=hotword_weight)
         # make sure we have log probs as input
         if math.isclose(logits.sum(axis=1).mean(), 1):
             # input looks like probabilities, so take log

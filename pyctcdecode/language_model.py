@@ -189,6 +189,70 @@ class HotwordScorer:
         return cls(match_ptn, char_trie, weight)
 
 
+class WeightedHotwordScorer(HotwordScorer):
+    """HotwordScorer with a separate boost weight for each hotword.
+
+    The stock HotwordScorer applies one weight to the whole list. The decoder only calls
+    score(), score_partial_token() and ``in`` on the scorer, so overriding these is enough
+    and the decoding code does not change.
+
+    Words without an explicit weight get ``default_weight``. If the same word appears in
+    several entries with different weights, the maximum is used.
+    """
+
+    def __init__(
+        self,
+        match_ptn: Pattern[str],
+        char_trie: CharTrie,
+        weights: Dict[str, float],
+        weight: float = DEFAULT_HOTWORD_WEIGHT,
+    ) -> None:
+        """Scorer with per-word weights.
+
+        Args:
+            match_ptn: match pattern for hotword unigrams (same as in HotwordScorer)
+            char_trie: trie of all hotword unigrams for partial matching
+            weights: weight of each hotword unigram
+            weight: fallback weight for unigrams missing from ``weights``
+        """
+        super().__init__(match_ptn, char_trie, weight)
+        self._weights = weights
+
+    def score(self, text: str) -> float:
+        """Sum the weights of all hotwords found in the text."""
+        return float(sum(self._weights.get(m, self._weight) for m in self._match_ptn.findall(text)))
+
+    def score_partial_token(self, token: str) -> float:
+        """Score a partially decoded word that is a prefix of a hotword.
+
+        The weight of the shortest hotword starting with ``token`` is scaled by the share
+        of that hotword already spelled out, as in HotwordScorer.
+        """
+        if token in self:
+            shortest = next(self._char_trie.iterkeys(token, shallow=True))
+            return self._weights.get(shortest, self._weight) * len(token) / len(shortest)
+        return 0.0
+
+    @classmethod
+    def build_weighted_scorer(
+        cls,
+        hotwords: Optional[Dict[str, float]] = None,
+        default_weight: float = DEFAULT_HOTWORD_WEIGHT,
+    ) -> "WeightedHotwordScorer":
+        """Build a scorer from a ``{hotword or phrase: weight}`` mapping.
+
+        Phrases are split into single words, exactly as HotwordScorer.build_scorer does.
+        """
+        hotwords = hotwords or {}
+        weights: Dict[str, float] = {}
+        for phrase, w in hotwords.items():
+            for unigram in phrase.split():
+                weights[unigram] = max(w, weights.get(unigram, w))
+        # reuse the stock builder for the regex pattern and the trie
+        base = HotwordScorer.build_scorer(list(hotwords), weight=default_weight)
+        return cls(base._match_ptn, base._char_trie, weights, default_weight)
+
+
 class AbstractLanguageModel(abc.ABC):
     @property
     @abc.abstractmethod
